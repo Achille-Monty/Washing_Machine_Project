@@ -65,6 +65,10 @@ void all_segments_on(void);
 void test_segments_one_by_one(void);
 void write_segments_raw(uint8_t value);
 void display_hex_digit(uint8_t digit);
+void buzzer_play_tone(uint32_t frequency_hz, uint32_t duration_ms);
+void buzzer_silence(uint32_t duration_ms);
+void play_godfather(void);
+
 // leds
 #define LED1_GPIO_Port   GPIOC
 #define LED1_Pin         GPIO_PIN_0
@@ -214,6 +218,116 @@ uint8_t hexDigits[16] =
     0x71    // F
 };
 
+static uint8_t powered_on = 0;
+
+static void power_on_sequence(void)
+{
+    HAL_Delay(50);
+
+    /* Flash all segments on */
+    all_segments_on();
+    HAL_Delay(600); 
+    all_segments_off();
+    HAL_Delay(200);
+
+    /* Test each segment one-by-one */
+    test_segments_one_by_one();
+}
+
+static void wait_btn1_release(void)
+{
+    while (HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) == GPIO_PIN_RESET)
+    {
+        HAL_Delay(10);
+    }
+    HAL_Delay(50); /* settling time */
+}
+
+int main(void)
+{
+  HAL_Init();
+  SystemClock_Config();
+
+  MX_GPIO_Init();
+  MX_USART2_UART_Init();
+  MX_ADC1_Init();
+  MX_TIM2_Init();
+
+  char msg[200];
+  sprintf(msg, "ELEC1620 Unit 4 Assessment\r\n");
+  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+
+  /* ================= STUDENT EDIT START =================
+
+     Minimum required functions:
+     1) Power function
+     2) Wash cycle selection function
+     3) Parameter check function
+     4) Run function
+     5) Status interface function (serial output)
+
+     Notes:
+     - The pin assignments are already configured for you.
+     - You should create your own variable definitions and program logic.
+     - You may add helper variables and helper functions if needed.
+
+     Example interpretation:
+     - Button1 = Power ON/OFF
+     - Button2 = Change wash cycle
+     - Button3 = Start / Run
+     - Sensors = parameter checks
+     - LEDs / serial output = status indication */
+
+  while (1)
+  {
+ /* --- Poll Button1 for power toggle --- */
+  if (HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) == GPIO_PIN_RESET)
+ {
+  HAL_Delay(30); /* debounce */
+
+  if (HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) == GPIO_PIN_RESET)
+  {
+  wait_btn1_release();
+
+  if (!powered_on)
+  {
+  /* ---- POWER ON ---- */
+  powered_on = 1;
+
+  sprintf(msg, "Power ON\r\n");
+  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+  
+  MX_TIM2_Init();
+  /* Start PWM on TIM2 Channel 1 */
+  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
+  play_godfather();
+  /* Turn the buzzer off after the startup melody */
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+
+
+  power_on_sequence();
+
+  display_hex_digit(0);
+  
+  }
+  else
+  {
+   /* ---- POWER OFF ---- */
+  powered_on = 0;
+
+  sprintf(msg, "Power OFF\r\n");
+  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+
+  all_segments_off();
+  }
+  }
+  }
+  HAL_Delay(200);
+  }
+}
+
+//Intro Buzzer code (Btn1 = power on, play melody, then silence)
+
 void buzzer_play_tone(uint32_t frequency_hz, uint32_t duration_ms)
 {
   uint32_t prescaler = 79;
@@ -265,30 +379,7 @@ buzzer_play_tone(godfather_melody[i], godfather_durations[i]);
 }
 }
 
-static uint8_t powered_on = 0;
-
-static void power_on_sequence(void)
-{
-    HAL_Delay(50);
-
-    /* Flash all segments on */
-    all_segments_on();
-    HAL_Delay(600); 
-    all_segments_off();
-    HAL_Delay(200);
-
-    /* Test each segment one-by-one */
-    test_segments_one_by_one();
-}
-
-static void wait_btn1_release(void)
-{
-    while (HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) == GPIO_PIN_RESET)
-    {
-        HAL_Delay(10);
-    }
-    HAL_Delay(50); /* settling time */
-}
+//Intro 7-segment display code (Btn1 = power on, flash all segments, then test each segment one-by-one)
 
 void all_segments_off(void)
 {
@@ -402,88 +493,7 @@ void display_hex_digit(uint8_t digit)
   }
 }
 
-int main(void)
-{
-  HAL_Init();
-  SystemClock_Config();
-
-  MX_GPIO_Init();
-  MX_USART2_UART_Init();
-  MX_ADC1_Init();
-  MX_TIM2_Init();
-
-  char msg[200];
-  sprintf(msg, "ELEC1620 Unit 4 Assessment\r\n");
-  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
-
-  /* ================= STUDENT EDIT START =================
-
-     Minimum required functions:
-     1) Power function
-     2) Wash cycle selection function
-     3) Parameter check function
-     4) Run function
-     5) Status interface function (serial output)
-
-     Notes:
-     - The pin assignments are already configured for you.
-     - You should create your own variable definitions and program logic.
-     - You may add helper variables and helper functions if needed.
-
-     Example interpretation:
-     - Button1 = Power ON/OFF
-     - Button2 = Change wash cycle
-     - Button3 = Start / Run
-     - Sensors = parameter checks
-     - LEDs / serial output = status indication */
-
-  while (1)
-  {
- /* --- Poll Button1 for power toggle --- */
-  if (HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) == GPIO_PIN_RESET)
- {
-  HAL_Delay(30); /* debounce */
-
-  if (HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) == GPIO_PIN_RESET)
-  {
-  wait_btn1_release();
-
-  if (!powered_on)
-  {
-  /* ---- POWER ON ---- */
-  powered_on = 1;
-
-  sprintf(msg, "Power ON\r\n");
-  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
-  
-  MX_TIM2_Init();
-  /* Start PWM on TIM2 Channel 1 */
-  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
-  play_godfather();
-  /* Turn the buzzer off after the startup melody */
-  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
-
-
-  power_on_sequence();
-
-  display_hex_digit(0);
-  
-  }
-  else
-  {
-   /* ---- POWER OFF ---- */
-  powered_on = 0;
-
-  sprintf(msg, "Power OFF\r\n");
-  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
-
-  all_segments_off();
-  }
-  }
-  }
-  HAL_Delay(200);
-  }
-}
+//System Clock Configuration & ADC reading function (for sensors)
 
 void SystemClock_Config(void)
 {
